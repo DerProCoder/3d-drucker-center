@@ -40,7 +40,7 @@ function createFan(radius, m) {
 }
 
 // Lüftungshaube unten in U-Form: hinterer Block unter dem Schlitten, vorne zwei abgerundete Lappen links und
-// rechts der Düse (die Mitte bleibt offen, dort sieht man die Düse)
+// rechts der Düse (dazwischen sitzt das Hotend mit Silikonsocke und Düse)
 function addHood(head, m) {
   head.add(rbox(0.05, 0.017, 0.058, 0.006, m.hood, 0, TIP + 0.0145, -0.036));
   for (const sx of [-1, 1]) {
@@ -147,6 +147,9 @@ export function buildToolhead(m) {
   hoodLogo.rotation.y = Math.PI / 2;
   hoodLogo.position.set(0.0251, TIP + 0.0135, 0.004);
   head.add(hoodLogo);
+  // Hotend zwischen den Lappen: schwarze Silikonsocke um den Heizblock, reicht von der Mutter bis unter den Steg –
+  // ohne sie hing die Messingdüse sichtbar frei in der Luft
+  head.add(rbox(0.015, 0.0105, 0.017, 0.003, m.black, 0, TIP + 0.01175, 0));
   head.add(cylinder(0.0042, 0.0042, 0.003, 6, m.brass, 0, TIP + 0.0055, 0));
   // Düsenspitze: dieser Punkt muss genau auf der Druckbahn sitzen (Spitze unten bei TIP)
   const tip = cylinder(0.0026, 0.0002, 0.004, 16, m.brass, 0, TIP + 0.002, 0);
