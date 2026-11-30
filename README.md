@@ -446,7 +446,7 @@ src/
     mesh-helpers.js   Grundformen für Modelle: box, shadowBox, rbox, cylinder und Standardmaterial mat
     canvas-texture.js Prozedurale Canvas-Texturen (canvasTexture) und Zeichenhelfer rand/speckle
     printer-model.js  Weiche für die Druckermodelle, Abmessungen, Schläuche zum Druckkopf
-    printer-a1.js     Bettschubser A1 mini, A1 und A2L
+    printer-a1.js     Bettschubser A1 und A2L (der A1 mini liegt in src/printers/a1-mini/)
     printer-cube.js   Würfeldrucker P1P bis H2C mit Spülrutsche
     printer-model-helpers.js  Gemeinsame Teile der Druckermodelle (Schriftzug, Schläuche, Kamera)
     printer-parts.js  Einzelteile der Drucker: Druckkopf, Druckplatte, Motoren, Schienen, Touchscreen
@@ -480,6 +480,18 @@ src/
     battery-cabinet.js Batterieschrank mit LED-Ladebalken
     tablet.js         Tablet der Spielfigur: Gehäuse mit runden Ecken, Rand, Kamera-Punkt, Bildschirm; Farbe per setColor (Rand um den Bildschirm färbt sich mit)
     generator.js      Dieselgenerator in 4 Größen (40–240 kW) mit Auspuff nach oben, Bedienfeld, Tankanzeige und kW-Schild
+  printers/         Ein Ordner pro Drucker mit seinem gesamten Code (Modell, Bewegung, Details, Texturen)
+    a1-mini/         Bambu Lab A1 mini, maßgetreu nach Datenblatt und Fotos (347 × 315 × 365 mm)
+      model.js          Einstieg buildA1Mini: setzt die Teile zusammen, printRig, Spulenplatz, Drucker-Cam, Kabel
+      layout.js         Alle Maße und Positionen an einer Stelle
+      materials.js      Farben: hellgraues Gehäuse, gebürstetes Aluminium, dunkelgraue Kappen, schwarze Platte
+      textures.js       Canvas-Texturen: gebürstetes Aluminium, Smooth-PEI-Platte mit Aufdruck, Touchscreen
+      base.js           Sockel: Y-Block unter dem Bett, Kasten mit Touchscreen, Lüftungsschlitze, Anschlüsse
+      bed.js            Druckbett: Träger, Heizbett, Platte mit angeschrägten Ecken (fährt vor und zurück)
+      column.js         Säule mit Kappe, Spulenhalter hinten, festes Kabelstück in den Sockel
+      gantry.js         X-Arm mit hängendem Endstück und Z-Schlitten „A1 mini“ (fährt mit der Schichthöhe)
+      toolhead.js       Druckkopf: Lüfter mit goldenen Flügeln, Einlass, Schlitten mit Laufrollen, U-Haube, Düse
+      motion.js         Bewegung beim Drucken: Kopf X, Bett Y, Arm Z – Düsenspitze trifft die Bahn
   ui/               HTML-Overlays und PC-Apps
     hud.js            HUD, Level-Up-Banner, Meldungen, Erfolge
     screen-fade.js    Bildschirm kurz abblenden (Fahrstuhlfahrt)

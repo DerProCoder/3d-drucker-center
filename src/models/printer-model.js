@@ -8,11 +8,12 @@
 //   spoolSlots: [{ position, axis }] – wo eingelegte Spulen sitzen (1 Spulenhalter oder 4 AMS-Fächer)
 //   flexTubes: Schläuche/Kabel, die dem Druckkopf folgen
 //
-// Die Modelle selbst stehen in printer-a1.js (A1 mini, A1, A2L), printer-cube.js (P1P bis H2C) und laser-model.js (R1),
+// Die Modelle selbst stehen in src/printers/<drucker>/ (ein Ordner pro Drucker, bisher A1 mini), printer-a1.js (A1, A2L), printer-cube.js (P1P bis H2C) und laser-model.js (R1),
 // gemeinsame Bausteine in printer-model-helpers.js. Hier liegen nur die Weiche und das Biegen der Schläuche.
 import * as THREE from 'three';
 import { createMaterials, updateFlexTube } from './printer-parts.js';
-import { buildA1Mini, buildA1, A1_VARIANTS } from './printer-a1.js';
+import { buildA1, A1_VARIANTS } from './printer-a1.js';
+import { buildA1Mini } from '../printers/a1-mini/model.js';
 import { buildBambuCube, CUBE_VARIANTS } from './printer-cube.js';
 import { buildLaserR1 } from './laser-model.js';
 import { mergeStatic } from './merge-static.js';

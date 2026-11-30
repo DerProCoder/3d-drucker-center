@@ -81,7 +81,8 @@ Jede Datei gehört in genau einen Ordner. Neue Module nach dieser Tabelle einsor
 | Ordner    | Inhalt                                          | Darf importieren                     |
 |-----------|-------------------------------------------------|--------------------------------------|
 | `core/`   | Spiellogik: Wirtschaft, Aufträge, Uhr, Speichern; Anzeige-Formatierer (Euro, Meter, Zeiten) in `format.js` | nur `core/` – kein `three`, kein DOM (Ausnahme: `save.js` nutzt `localStorage`) |
-| `models/` | Reine 3D-Modelle (Drucker, Spule, Regale …); gemeinsame Helfer in `mesh-helpers.js` und `canvas-texture.js` – neue Modelle nutzen sie statt eigener `box()`-/`canvasTexture()`-Kopien | `three`, `models/`                   |
+| `models/` | Reine 3D-Modelle (Drucker, Spule, Regale …); gemeinsame Helfer in `mesh-helpers.js` und `canvas-texture.js` – neue Modelle nutzen sie statt eigener `box()`-/`canvasTexture()`-Kopien | `three`, `models/` (die Weiche `printer-model.js` auch `printers/`) |
+| `printers/` | Ein Ordner pro Drucker mit seinem gesamten Code (Modell, Bewegung, Details, Texturen) – der A1 mini (`printers/a1-mini/`, Einstieg `model.js`) ist der erste, die übrigen liegen noch in `models/` | `three`, `models/`, `printers/` – kein DOM außer Canvas für Texturen |
 | `world/`  | 3D-Szene, Spielfigur, Interaktion in der Halle  | `three`, `core/`, `models/`          |
 | `ui/`     | HTML-Overlays, HUD, PC-Desktop und seine Apps   | `three`, `core/`, `models/`, `world/` (nur Einstellungen wie Grafikstufen) |
 | `audio/`  | Geräusche per WebAudio                          | –                                    |
