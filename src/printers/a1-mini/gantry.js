@@ -2,7 +2,7 @@
 // dunklem Endstück, das nach unten hängt, und der Schlitten an der Säule mit Aufdruck „A1 mini“ und Drehknopf.
 import { box, rbox, cylinder } from '../../models/mesh-helpers.js';
 import { createLabel } from '../../models/printer-parts.js';
-import { ARM, CARRIAGE } from './layout.js';
+import { ARM, CARRIAGE, BRAND_FONT } from './layout.js';
 
 // headY: Höhe der Kopfmitte in Ruhe; alles wird in zAxis gehängt
 export function buildGantry(zAxis, m, headY) {
@@ -48,13 +48,13 @@ export function buildGantry(zAxis, m, headY) {
   // Aufdruck vorne: kleines „Bambu Lab“ über großem „A1“ und „mini“
   const faceZ = CARRIAGE.front + 0.0006;
   const labelX = CARRIAGE.left + 0.022;
-  const brand = createLabel('Bambu Lab', 0.0036, '#55595f', 600);
+  const brand = createLabel('Bambu Lab', 0.0036, '#55595f', 600, 0, BRAND_FONT);
   brand.position.set(labelX + 0.004, cy + 0.016, faceZ);
   zAxis.add(brand);
-  const big = createLabel('A1', 0.012, '#3a3d42', 600);
+  const big = createLabel('A1', 0.012, '#3a3d42', 600, 0, BRAND_FONT);
   big.position.set(labelX + 0.024, cy + 0.013, faceZ);
   zAxis.add(big);
-  const mini = createLabel('mini', 0.0035, '#3a3d42', 600);
+  const mini = createLabel('mini', 0.0035, '#3a3d42', 600, 0, BRAND_FONT);
   mini.position.set(labelX + 0.037, cy + 0.0085, faceZ);
   zAxis.add(mini);
   // Typenschild-Zeile unten

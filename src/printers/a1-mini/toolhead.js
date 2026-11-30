@@ -1,5 +1,5 @@
 // Druckkopf des A1 mini, nach Front- und Seitenfotos:
-//   Vorderteil: hohes, schmales hellgraues Gehäuse, vorne runder Lüfter mit drei goldenen Flügeln und „Bambu Lab“,
+//   Vorderteil: hohes, schmales hellgraues Gehäuse, vorne kleiner runder Lüfter mit drei goldenen Flügeln und „Bambu Lab“,
 //     rechts ein senkrechter Schneidhebel und ein Lochraster 3 × 4, oben ein hoher Einlasszylinder.
 //   Hinterteil: Schlitten auf dem X-Arm – Rahmen mit dunklem Fenster und Diagonalstrebe, unten Laufrollen,
 //     oben hinten ein Anschlussblock, in den das schwarze Kabel läuft.
@@ -66,8 +66,8 @@ export function buildToolhead(m) {
     }
   }
 
-  // Lüfter vorne oben, darunter der Schriftzug
-  const fanR = 0.013;
+  // Kleiner Lüfter vorne oben, darunter der Schriftzug
+  const fanR = 0.008;
   const fanY = 0.008;
   const bezel = new THREE.Mesh(new THREE.TorusGeometry(fanR * 1.08, fanR * 0.12, 8, 40), m.shellShade);
   bezel.position.set(0, fanY, front + 0.0022);
