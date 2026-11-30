@@ -1,5 +1,6 @@
 // Geräusche ganz ohne Audiodateien, per WebAudio erzeugt: Schrittmotoren-Surren der Drucker (Tonhöhe je nach
-// Geschwindigkeit des Druckkopfs, leiser mit Abstand), Piepser für fertig/Fehler, Kasse, Miauen und Schnurren.
+// Geschwindigkeit des Druckkopfs, leiser mit Abstand), Lüfterrauschen der Drucker (Bauteil-, AUX- und Kammerlüfter,
+// lauter und heller mit der Drehzahl), Dieselgenerator, Piepser für fertig/Fehler, Kasse, Miauen und Schnurren.
 // Browser erlauben Ton erst nach einer Nutzeraktion – unlock() wird beim ersten Klick ins Spiel aufgerufen.
 
 const MUTE_KEY = 'druckercenter-ton';
@@ -249,11 +250,148 @@ export function createSound() {
     }
   }
 
+  // Lüfter der Drucker: Jeder Lüfter über 0 % rauscht – lauter und heller, je schneller er dreht, auch ohne Druck.
+  // Klang je Lüfter: geloopte Rauschquelle (ein gemeinsamer Puffer) durch einen Bandpass, dessen Mitte mit der
+  // Drehzahl steigt, dazu ein leiser Ton für die Blattfrequenz, der mit der Drehzahl steigt und leicht schwankt.
+  // part = Bauteillüfter (Radialgebläse am Kopf, hohes Sirren), aux = Seitenlüfter (großer Axiallüfter, tiefes
+  // kräftiges Rauschen, am lautesten), chamber = Kammerlüfter hinten (gedämpftes, mittleres Rauschen, am leisesten).
+  // level: Pegel bei 100 % direkt daneben (Motorsurren hat 0,05) · noise: Ausgleich, weil der Bandpass viel
+  // Rauschenergie wegschneidet · tone: Anteil des Blatttons · fMin/fMax: Bandmitte bei 0 / 100 % · bMin/bMax: Blattton
+  const FAN_TYPES = {
+    part: { level: 0.042, noise: 2.0, q: 1.1, fMin: 1100, fMax: 3600, tone: 0.07, wave: 'triangle', bMin: 700, bMax: 2600 },
+    aux: { level: 0.065, noise: 2.6, q: 0.6, fMin: 220, fMax: 900, tone: 0.1, wave: 'triangle', bMin: 70, bMax: 340 },
+    chamber: { level: 0.028, noise: 2.2, q: 0.8, fMin: 400, fMax: 1400, tone: 0.06, wave: 'sine', bMin: 120, bMax: 520 },
+  };
+  const FAN_MAX_PRINTERS = 8;     // nur die lautesten Drucker bekommen Klangknoten
+  const FAN_DIST_DAMP = 0.35;     // Abstandsdämpfung wie beim Motorsurren: /(1 + d² · k)
+  const FAN_AUDIBLE = 0.0005;     // darunter gilt ein Lüfter als unhörbar
+  const FAN_SUM_CAP = 0.14;       // Summe aller Lüfter wird sanft auf etwa diesen Pegel begrenzt
+  let fanNoise = null;            // gemeinsamer Rauschpuffer (2 s) für alle Lüfter
+  const fans = new Map();         // Drucker-ID → Map(Lüftertyp → { src, filter, osc, oscGain, gain, phase })
+
+  function fanNoiseBuffer() {
+    if (!fanNoise) {
+      const length = ctx.sampleRate * 2;
+      fanNoise = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = fanNoise.getChannelData(0);
+      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    return fanNoise;
+  }
+
+  function createFanVoice(type) {
+    const cfg = FAN_TYPES[type];
+    const src = ctx.createBufferSource();
+    src.buffer = fanNoiseBuffer();
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = cfg.q;
+    filter.frequency.value = cfg.fMin;
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.value = cfg.noise;
+    const osc = ctx.createOscillator();
+    osc.type = cfg.wave;
+    osc.frequency.value = cfg.bMin;
+    const oscGain = ctx.createGain();
+    oscGain.gain.value = cfg.tone;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    src.connect(filter).connect(noiseGain).connect(gain);
+    osc.connect(oscGain).connect(gain);
+    gain.connect(master);
+    // Zufälliger Einstieg in den Puffer, damit gleiche Lüfter nebeneinander nicht phasengleich rauschen
+    src.start(0, Math.random() * src.buffer.duration);
+    osc.start();
+    // nach dem Stoppen aus dem Graphen lösen
+    src.onended = () => gain.disconnect();
+    return { src, filter, osc, oscGain, gain, phase: Math.random() * 10 };
+  }
+
+  function stopFanVoice(voice) {
+    const t = ctx.currentTime;
+    voice.gain.gain.setTargetAtTime(0, t, 0.08);
+    voice.src.stop(t + 0.5);
+    voice.osc.stop(t + 0.5);
+  }
+
+  // printers: [{ id, distance, fans: { part?: 0–100, aux?: 0–100, chamber?: 0–100 } }] – nur aufgestellte Drucker
+  // mit Strom; alle anderen verstummen. Aufrufen in jedem Bild (main.js)
+  function updateFans(printers, dt) {
+    if (!ctx || ctx.state !== 'running') return;
+    // Wunschpegel je Lüfter ausrechnen und Drucker nach Gesamtlautstärke sortieren
+    const candidates = [];
+    for (const p of printers || []) {
+      if (!p || !p.fans) continue;
+      const d = Number.isFinite(p.distance) ? p.distance : Infinity;
+      const damp = 1 / (1 + d * d * FAN_DIST_DAMP);
+      const list = [];
+      let total = 0;
+      for (const type of Object.keys(FAN_TYPES)) {
+        const raw = Number(p.fans[type]);
+        const pct = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 0;
+        if (pct <= 0) continue;
+        const s = pct / 100;
+        // 5 % kaum hörbar (≈ 1 %), 50 % ≈ 35 %, 100 % voll
+        const volume = FAN_TYPES[type].level * Math.pow(s, 1.5) * damp;
+        if (volume < FAN_AUDIBLE) continue;
+        list.push({ type, s, volume });
+        total += volume;
+      }
+      if (list.length) candidates.push({ id: p.id, list, total });
+    }
+    candidates.sort((a, b) => b.total - a.total);
+    const chosen = candidates.slice(0, FAN_MAX_PRINTERS);
+    // Summe sanft begrenzen, damit viele Drucker zusammen nicht übersteuern (kleine Summen bleiben unverändert)
+    const sum = chosen.reduce((acc, c) => acc + c.total, 0);
+    const scale = sum > 0 ? (FAN_SUM_CAP * Math.tanh(sum / FAN_SUM_CAP)) / sum : 1;
+
+    const t = ctx.currentTime;
+    const keep = new Set();
+    for (const c of chosen) {
+      keep.add(c.id);
+      let voices = fans.get(c.id);
+      if (!voices) {
+        voices = new Map();
+        fans.set(c.id, voices);
+      }
+      const used = new Set();
+      for (const { type, s, volume } of c.list) {
+        used.add(type);
+        const cfg = FAN_TYPES[type];
+        let voice = voices.get(type);
+        if (!voice) {
+          voice = createFanVoice(type);
+          voices.set(type, voice);
+        }
+        voice.phase += dt * (1.3 + s * 2);
+        // Blattton schwankt leicht (±1,5 %), Bandmitte folgt der Drehzahl – sanft überblendet, keine Knackser
+        const blade = (cfg.bMin + (cfg.bMax - cfg.bMin) * s) * (1 + Math.sin(voice.phase) * 0.015);
+        voice.osc.frequency.setTargetAtTime(blade, t, 0.15);
+        voice.filter.frequency.setTargetAtTime(cfg.fMin + (cfg.fMax - cfg.fMin) * s, t, 0.25);
+        voice.gain.gain.setTargetAtTime(volume * scale, t, 0.25);
+      }
+      // Lüfter dieses Druckers, die auf 0 % stehen oder unhörbar sind, ausblenden und abbauen
+      for (const [type, voice] of voices) {
+        if (used.has(type)) continue;
+        stopFanVoice(voice);
+        voices.delete(type);
+      }
+    }
+    // Drucker, die nicht mehr dabei sind (weg, kein Strom, zu leise, nicht unter den lautesten), verstummen
+    for (const [id, voices] of fans) {
+      if (keep.has(id)) continue;
+      for (const voice of voices.values()) stopFanVoice(voice);
+      fans.delete(id);
+    }
+  }
+
   return {
     unlock,
     play,
     updatePrinters,
     updateGenerator,
+    updateFans,
     get muted() { return muted; },
     toggleMute: () => setMuted(!muted),
   };

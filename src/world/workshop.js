@@ -608,6 +608,29 @@ export function createWorkshop({ tables, tableHeight, economy, carry, upgrades }
   const worldPos = new THREE.Vector3();
   let time = 0;
 
+  // Lüfter drehen nach ihrem wirksamen Wert (economy.fanSpeeds: Handwert, Druckprofil, Override oder Nachlauf) und
+  // laufen sanft hoch bzw. aus. Ohne Strom für die Drucker stehen sie still (aufgestellt sind alle in `built`).
+  // Bauteillüfter sitzen am Druckkopf (rig.head.userData.fans), AUX- und Kammerlüfter am Gehäuse
+  // (model.userData.fanRotors.aux/.chamber). Drehachse je Rotor über userData.spinAxis, sonst z.
+  const FAN_MAX_SPEED = { part: 40, aux: 32, chamber: 26 }; // rad/s bei 100 %
+  function spinFans(model, printer, dt) {
+    const powered = !economy.powerGrid || economy.powerGrid.isPowered('printers');
+    const speeds = powered ? economy.fanSpeeds(printer) ?? {} : {};
+    const rotors = model.userData.fanRotors;
+    const groups = {
+      part: model.userData.printRig?.head?.userData.fans ?? [],
+      aux: rotors?.aux ?? [],
+      chamber: rotors?.chamber ?? [],
+    };
+    for (const [fanId, list] of Object.entries(groups)) {
+      const target = ((speeds[fanId] ?? 0) / 100) * FAN_MAX_SPEED[fanId];
+      for (const rotor of list) {
+        rotor.userData.speed = THREE.MathUtils.damp(rotor.userData.speed ?? 0, target, 1.5, dt);
+        rotor.rotation[rotor.userData.spinAxis ?? 'z'] += rotor.userData.speed * dt;
+      }
+    }
+  }
+
   // Jedes Bild: Düse den Umriss der aktuellen Schicht abfahren lassen. Welche Achse sich dafür bewegt,
   // entscheidet das Druckermodell (rig.pose): beim A1 Kopf + Bett vor/zurück + Portal hoch,
   // bei P1/P2 Kopf vor/zurück/seitlich + Bett runter. Danach die gedruckten Schichten freigeben.
@@ -626,12 +649,7 @@ export function createWorkshop({ tables, tableHeight, economy, carry, upgrades }
         continue;
       }
 
-      // Lüfter am Druckkopf: drehen beim Drucken hoch (schneller bei höherer Stufe), danach laufen sie aus
-      const fanTarget = job?.status === 'printing' ? 40 * (speedById(printer.speedId).percent / 100) : 0;
-      for (const rotor of rig.head.userData.fans ?? []) {
-        rotor.userData.speed = THREE.MathUtils.damp(rotor.userData.speed ?? 0, fanTarget, 1.5, dt);
-        rotor.rotation.z += rotor.userData.speed * dt;
-      }
+      spinFans(model, printer, dt);
 
       // Dual-Nozzle: die linke Düse druckt die Grundfarbe, die rechte die zweite Farbe. Ist eine verstopft,
       // druckt die rechte alles. Während des Wechsels fährt eine Düse ein, die andere aus – die Bahn wartet so lange.

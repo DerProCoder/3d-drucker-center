@@ -192,6 +192,44 @@
 .speeds.leds { grid-template-columns: repeat(3, 1fr); }
 .speeds.leds button { flex-direction: row; justify-content: center; gap: 6px; }
 
+/* Lüfter im Druckermenü: Name | Wert | − | + (Wert mit fester Breite, damit beim Klicken nichts springt) */
+.pm-fans { display: flex; flex-direction: column; gap: 4px; }
+.pm-fan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5em auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 5px;
+  background: #1f2228;
+}
+.pm-fan-name { display: flex; flex-direction: column; min-width: 0; color: #ccd; }
+.pm-fan-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Zustand unter dem Namen: Auto (Druck), von Hand bis zur nächsten Schicht, Nachlauf – bei Handbetrieb leer */
+.pm-fan-name > .pm-fan-state { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.pm-fan-state { font-size: 0.78em; line-height: 1.2; }
+.pm-fan-state:empty { display: none; }
+.pm-fan-state.auto { color: #6fb8ff; }
+.pm-fan-state.override { color: #f0a94a; }
+.pm-fan-state.cooldown { color: #9aa3b5; }
+.pm-fan-value { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pm-fan-btn {
+  width: 32px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 5px;
+  background: #2a2e36;
+  color: #eee;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.pm-fan-btn:hover:not(:disabled) { border-color: #3aa0ff; background: #20406a; }
+.pm-fan-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.pm-fan-hint { opacity: 0.7; }
+
 /* AMS-Fächer im Druckermenü */
 .ams-slots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 .ams-slots button {

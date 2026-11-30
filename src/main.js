@@ -10,7 +10,7 @@ import { Progress } from './core/progress.js';
 import { Upgrades } from './core/upgrades.js';
 import { Staff } from './core/staff.js';
 import { Reception } from './core/reception.js';
-import { filamentLabel } from './core/catalog.js';
+import { fansFor, filamentLabel } from './core/catalog.js';
 import { GameClock } from './core/game-clock.js';
 import { PowerGrid, NIGHT_FACTOR, DAY_FACTOR } from './core/power-grid.js';
 import { BackupPower, generatorSpec, groupListText } from './core/backup-power.js';
@@ -1223,6 +1223,24 @@ function printerSounds(dt) {
   }), dt);
 }
 
+// Lüfter (nur Ton): laufen, sobald einer wirksam über 0 % steht (Handwert, Druckprofil, Override oder Nachlauf,
+// economy.fanSpeeds) – auch ohne Druck, solange der Drucker aufgestellt ist und Strom hat (dieselbe Bedingung,
+// unter der Drucke bei Stromausfall pausieren)
+const fanPos = new THREE.Vector3();
+function fanSounds(dt) {
+  const powered = powerGrid.isPowered('printers');
+  const running = !powered ? [] : economy.printers.flatMap((p) => {
+    if (p.location !== 'table') return [];
+    const fans = economy.fanSpeeds(p);
+    if (!fansFor(p.model).some((id) => (fans?.[id] ?? 0) > 0)) return [];
+    const pos = workshop.printerPosition(p.id);
+    if (!pos) return [];
+    fanPos.copy(pos).setY(TABLE_HEIGHT);
+    return [{ id: p.id, distance: camera.position.distanceTo(fanPos), fans }];
+  });
+  sound.updateFans(running, dt);
+}
+
 // Pleite: Spielstand löschen, nur noch „Neues Spiel“
 let gameOver = false;
 function checkBankrupt() {
@@ -1327,6 +1345,7 @@ renderer.setAnimationLoop(() => {
   safely('HUD', () => hud.update());
   safely('Notstrom', () => backupWorld.update(dt, camera.position)); // Ladebalken, Generator vibriert
   safely('Geräusche', () => printerSounds(dt));
+  safely('Lüfter', () => fanSounds(dt));
   safely('Generator', () => { const g = backupWorld.audioState(camera.position); sound.updateGenerator(g.running, g.distance, g.kw); });
   safely('Bewegung', () => updateMovement(dt));
   safely('Zielen', () => {

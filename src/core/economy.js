@@ -2,8 +2,8 @@
 // Spulen, Druckauftrag, Pannen), Filamentlager mit Feuchte, fertige Teile, Zubehör.
 // Bewusst ohne Three.js, damit die Logik unabhängig vom Rendering bleibt.
 import {
-  FAILURES, LED_COLORS, PRINTERS, SPOOL_GRAMS, filamentById, filamentLabel, isWallFurniture, speedById, speedModesFor,
-  templateById,
+  FAILURES, LED_COLORS, PRINTERS, SPOOL_GRAMS, clampFan, fanSettings, fansFor, filamentById, filamentLabel,
+  isWallFurniture, speedById, speedModesFor, templateById,
 } from './catalog.js';
 import {
   PURGE_SHARE, accentProblem, accentSlot, colorCount, colorTimeFactor, gramsPerColor, hasNozzleChanger, hasWasteBin,
@@ -12,6 +12,7 @@ import {
 } from './two-color.js';
 import { createLaserJob, isLaser, laserProblem } from './laser.js';
 import { KWH_PRICE, LIGHTS_KW } from './backup-power.js';
+import * as printerFans from './printer-fans.js';
 
 
 // Start klein: 150 €, ein A1 mini auf dem ersten Tisch und eine Rolle PLA schon eingelegt (siehe giveStarterKit)
@@ -88,6 +89,10 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
 //   activeSlot: Fach, aus dem gedruckt wird · accentSlot: Fach der zweiten Farbe bei zweifarbigen Drucken (oder null)
 //   multiSlots: im Druckermenü gewählte Fächer der Teile mehrfarbiger Drucke (Index = Teil, oder null)
 //   ledColor: Farbe der LED-Leiste (nur Drucker mit ledStrip, Schlüssel aus LED_COLORS), sonst null
+//   fans: Handwerte der Lüfter { [fanId]: Prozent 0…100 in FAN_STEP-Schritten } – genau die Lüfter des Modells
+//         (fansFor), neu alle 0, Laser {}. Gelten ohne Druck und pausiert; beim Drucken regelt der Drucker selbst
+//         (wirksame Werte: fanSpeeds, siehe core/printer-fans.js). Nur Ton und Anzeige, keine Spielwirkung
+//   fanRun: flüchtiger Laufzustand der Lüfter (Override bis zur nächsten Schicht, Nachlauf) – wird nicht gespeichert
 //   speedId: gewählte Geschwindigkeitsstufe
 //   clogged / nozzlePokes: verstopfte Düse und wie oft schon gestochert wurde
 //   nozzleWear: Verschleiß der Düse 0…1 – bei 1 ist sie hinüber und muss getauscht werden
@@ -376,6 +381,7 @@ export class Economy {
       id: this.nextPrinterId++, model, location: 'storage', slot: null,
       spools: Array(model.spoolSlots).fill(null), activeSlot: 0, accentSlot: null, multiSlots: null, speedId: 'standard', job: null,
       ledColor: model.ledStrip ? LED_COLORS[0].id : null,
+      fans: fanSettings(model), // alle Lüfter aus
       clogged: false, nozzlePokes: 0, nozzleWear: 0, waste: 0, sheet: null, storageSpot: this.freeStorageSpot(),
     };
     this.printers.push(printer);
@@ -631,6 +637,46 @@ export class Economy {
     this.notify();
   }
 
+  // Lüfter auf percent stellen (auf FAN_STEP gerundet, 0–100 %). Nur Ton und Anzeige, daher jederzeit –
+  // auch im Abstellraum. Unbekannte Drucker und Lüfter, die das Modell nicht hat, zählen nicht.
+  // Ohne Druck (auch pausiert) ändert das den Handwert; während des Drucks gilt der Wert nur bis zur nächsten
+  // Schicht (Override, siehe core/printer-fans.js), der Handwert bleibt.
+  setFan(printerId, fanId, percent) {
+    const p = this.printerById(printerId);
+    if (!p || !fansFor(p.model).includes(fanId)) return;
+    if (p.job?.status === 'printing') {
+      printerFans.setFanOverride(p, fanId, percent);
+    } else {
+      p.fans ??= fanSettings(p.model);
+      p.fans[fanId] = clampFan(Number(percent));
+    }
+    this.notify();
+  }
+
+  // Lüfter um delta Prozent verstellen (−/+-Knöpfe im Druckermenü), ausgehend vom gerade wirksamen Wert
+  changeFan(printerId, fanId, delta) {
+    const p = this.printerById(printerId);
+    if (!p || !fansFor(p.model).includes(fanId)) return;
+    const current = p.job?.status === 'printing' ? this.fanSpeeds(p)[fanId] : (p.fans?.[fanId] ?? 0);
+    this.setFan(printerId, fanId, current + Number(delta));
+  }
+
+  // Wirksame Lüfterwerte jetzt { [fanId]: 0–100 } – genau die Lüfter des Modells, Laser {} (für Ton, Anzeige, Rotoren)
+  fanSpeeds(p) {
+    if (!p) return {};
+    return printerFans.fanSpeeds(p, this.fanMaterial(p));
+  }
+
+  // Was für diesen Lüfter gerade gilt: 'manual' | 'auto' | 'override' | 'cooldown'
+  fanState(p, fanId) {
+    return p ? printerFans.fanState(p, fanId) : 'manual';
+  }
+
+  // Material, nach dem der Drucker die Lüfter regelt: das der Grundfarbe (job.filamentId) des laufenden Drucks
+  fanMaterial(p) {
+    return p?.job?.filamentId ? filamentById(p.job.filamentId)?.material ?? null : null;
+  }
+
   // ---------- Drucken ----------
 
   isBusy(printer) {
@@ -774,7 +820,9 @@ export class Economy {
 
   // Abbrechen: das verbrauchte Filament ist verloren
   cancelPrint(printerId) {
-    this.printerById(printerId).job = null;
+    const p = this.printerById(printerId);
+    if (p.job?.status === 'printing' || p.job?.status === 'paused') printerFans.startFanCooldown(p); // Kammerlüfter läuft nach
+    p.job = null;
     this.notify();
   }
 
@@ -903,10 +951,13 @@ export class Economy {
       if (job.progress >= 1 - 1e-9) {
         job.progress = 1;
         job.status = 'done';
+        printerFans.startFanCooldown(p); // Kammerlüfter läuft nach
         this.emit('print-done', { printer: p, template, count, speedId: p.speedId });
         changed = true;
       }
     }
+    // Lüfter: Override bis zur nächsten Schicht und Nachlauf runterzählen (nach den Statuswechseln oben)
+    for (const p of this.printers) if (printerFans.tickFans(p, gameMinutes)) changed = true;
     if (changed) this.notify();
   }
 
@@ -939,6 +990,7 @@ export class Economy {
       return false;
     }
     printer.job.status = 'failed';
+    printerFans.startFanCooldown(printer); // Kammerlüfter läuft nach
     printer.job.failure = failure;
     if (failure === 'clog') {
       printer.clogged = true;

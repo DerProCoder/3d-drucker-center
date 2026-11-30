@@ -3,9 +3,10 @@
 // Drucker bereit, wählt man Filament, Vorlage (Bildergalerie), Farben, Anzahl und Tempo und startet. Zeiten stehen in
 // echter Zeit. Der Laser R1 hat eine eigene Detailkarte (Platte, Text oder Motiv, Vorschau).
 import {
-  FAILURES, LASER_MOTIFS, LASER_TEMPLATES, LASER_TEXT_MAX, LED_COLORS, PRINT_TEMPLATES, filamentById, filamentColorName,
-  filamentLabel, templateById, speedById, speedModesFor, woodById,
+  FAILURES, FAN_STEP, LASER_MOTIFS, LASER_TEMPLATES, LASER_TEXT_MAX, LED_COLORS, PRINT_TEMPLATES, fansFor, filamentById,
+  filamentColorName, filamentLabel, templateById, speedById, speedModesFor, woodById,
 } from '../core/catalog.js';
+import { t } from '../core/i18n.js';
 import {
   DAMP, GAME_MINUTES_PER_SECOND, NOZZLE_POKES, NOZZLE_WORN, WASTE_BIN_GRAMS, WASTE_EMPTY_AT, WET, plateLayout,
 } from '../core/economy.js';
@@ -275,6 +276,37 @@ export function createPrinterMenu(economy) {
     return `<div class="field">LED-Leiste<div class="speeds leds">${buttons}</div></div>`;
   }
 
+  // Lüfter wie beim echten Gerät (nur Ton und Anzeige): je Lüfter eine Zeile mit wirksamem Wert (economy.fanSpeeds:
+  // Handwert, Druckprofil, Override oder Nachlauf), Zustand und −/+ in FAN_STEP-Schritten.
+  // Einstellbar ist immer; hörbar erst, wenn der Drucker aufgestellt ist und Strom hat.
+  const FAN_STATE_KEYS = { auto: 'stateAuto', override: 'stateOverride', cooldown: 'stateCooldown' };
+  const fanStateText = (state) => (FAN_STATE_KEYS[state] ? t(`printerMenu.fans.${FAN_STATE_KEYS[state]}`) : '');
+
+  function fanField(p) {
+    const fans = fansFor(p.model);
+    if (!fans.length) return '';
+    const speeds = economy.fanSpeeds(p) ?? {};
+    const rows = fans.map((fanId) => {
+      const percent = speeds[fanId] ?? 0;
+      const state = economy.fanState(p, fanId);
+      return `
+        <div class="pm-fan" data-fan-row="${fanId}">
+          <span class="pm-fan-name">
+            <span>${t(`printerMenu.fans.${fanId}`)}</span>
+            <small class="pm-fan-state ${state}" data-fan-state>${fanStateText(state)}</small>
+          </span>
+          <span class="pm-fan-value" data-fan-value>${percent} %</span>
+          <button class="pm-fan-btn" data-fan="${fanId}" data-fan-delta="${-FAN_STEP}" ${percent <= 0 ? 'disabled' : ''}
+            aria-label="${t(`printerMenu.fans.${fanId}`)} −${FAN_STEP} %">−</button>
+          <button class="pm-fan-btn" data-fan="${fanId}" data-fan-delta="${FAN_STEP}" ${percent >= 100 ? 'disabled' : ''}
+            aria-label="${t(`printerMenu.fans.${fanId}`)} +${FAN_STEP} %">+</button>
+        </div>`;
+    }).join('');
+    const why = p.location !== 'table' ? 'notPlaced' : economy.powerGrid?.isPowered('printers') === false ? 'noPower' : '';
+    const hint = why ? `<small class="pm-fan-hint">${t(`printerMenu.fans.${why}`)}</small>` : '';
+    return `<div class="field">${t('printerMenu.fans.title')}<div class="pm-fans">${rows}</div>${hint}</div>`;
+  }
+
   // ---------- Laser R1 ----------
 
   const laserChoice = new Map(); // Drucker-ID → { templateId, text, motif } (nur Anzeige-Zustand)
@@ -438,6 +470,7 @@ export function createPrinterMenu(economy) {
         <div class="status ${status.cls}" data-status>${escapeHtml(status.text)}</div>
         ${body}
         ${onTable ? `${nozzleInfo(p)}${ledField(p)}` : ''}
+        ${fanField(p)}
       </div>`;
   }
 
@@ -502,6 +535,11 @@ export function createPrinterMenu(economy) {
       economy.setLedColor(id, led);
       return;
     }
+    const fanButton = e.target.closest('[data-fan]');
+    if (fanButton) {
+      economy.changeFan(id, fanButton.dataset.fan, Number(fanButton.dataset.fanDelta));
+      return;
+    }
     const speed = e.target.closest('[data-speed]')?.dataset.speed;
     if (speed) {
       economy.setPrintSpeed(id, speed);
@@ -549,6 +587,28 @@ export function createPrinterMenu(economy) {
     return false;
   }
 
+  // Lüfterzeilen einer Karte auf den wirksamen Wert und Zustand nachziehen (nur DOM-Text/Knöpfe, kein Neuaufbau)
+  function updateFanRows(cardEl, p) {
+    const rowsEl = cardEl.querySelectorAll('[data-fan-row]');
+    if (!rowsEl.length) return;
+    const speeds = economy.fanSpeeds(p) ?? {};
+    for (const rowEl of rowsEl) {
+      const fanId = rowEl.dataset.fanRow;
+      const percent = speeds[fanId] ?? 0;
+      const state = economy.fanState(p, fanId);
+      const valueEl = rowEl.querySelector('[data-fan-value]');
+      const text = `${percent} %`;
+      if (valueEl.textContent !== text) valueEl.textContent = text;
+      const stateEl = rowEl.querySelector('[data-fan-state]');
+      const stateText = fanStateText(state);
+      if (stateEl.textContent !== stateText) stateEl.textContent = stateText;
+      stateEl.className = `pm-fan-state ${state}`;
+      for (const btn of rowEl.querySelectorAll('[data-fan-delta]')) {
+        btn.disabled = Number(btn.dataset.fanDelta) < 0 ? percent <= 0 : percent >= 100;
+      }
+    }
+  }
+
   // Fortschritt laufender Drucke aktualisieren, ohne das ganze Menü neu aufzubauen
   function liveUpdate(container) {
     for (const rowEl of container.querySelectorAll('[data-row]')) {
@@ -561,6 +621,7 @@ export function createPrinterMenu(economy) {
     }
     for (const cardEl of container.querySelectorAll('[data-printer]')) {
       const p = economy.printerById(Number(cardEl.dataset.printer));
+      if (p) updateFanRows(cardEl, p); // Druckprofil je Schicht und Nachlauf ändern sich ohne notify()
       if (!p?.job) continue;
       const status = statusOf(p);
       const statusEl = cardEl.querySelector('[data-status]');

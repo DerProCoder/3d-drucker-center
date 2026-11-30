@@ -2,7 +2,7 @@
 // und Hallen-Ausbau. Speichert automatisch alle paar Sekunden und beim Schließen des Tabs.
 // game: { economy, orders, progress, achievements, upgrades, clock, staff, servers, climate, rentals, rentalAutomation, visitors, aiService, serverParts, workbench,
 // nas, storageRentals, website, powerGrid, backupPower, tabletStyle }
-import { PRINTERS, furnitureById, templateById } from './catalog.js';
+import { PRINTERS, fanSettings, furnitureById, templateById } from './catalog.js';
 import { SLOTS_PER_TABLE } from './upgrades.js';
 import { DISPLAY_SPOTS } from './display-shelf.js';
 import { BUNKER_ROW_X, BUNKER_ROW_Z, BUNKER_SPOTS_PER_FIELD, FIRST_BUNKER_SPOT, bunkerSpot } from './server-zones.js';
@@ -61,7 +61,8 @@ const KEY = 'druckercenter-save';
 //     freien Platz im selben Feld, auch unterwegs reservierte Lieferungen – hier ist nichts weiter umzuwandeln
 // 34: Aussehen des Tablets (#68, core/tablet-style.js) – Gehäusefarbe und Hintergrundbild (tabletStyle). Alte Stände:
 //     Schwarz und „Blüte“ (tabletStyle.load ohne Daten)
-const VERSION = 34;
+// 35: Lüfter der Drucker (fans = { [fanId]: Prozent }, nur Ton und Anzeige). Alte Stände: alle Lüfter des Modells auf 0 %
+const VERSION = 35;
 export const AUTOSAVE_SECONDS = 10;
 
 // localStorage kann fehlen oder gesperrt sein (privater Modus) – dann läuft das Spiel einfach ohne Speichern
@@ -137,6 +138,7 @@ export function saveGame({ economy, orders, progress, achievements, upgrades, cl
         accentSlot: p.accentSlot ?? null,
         multiSlots: p.multiSlots ?? null,
         ledColor: p.ledColor ?? null,
+        fans: { ...(p.fans ?? {}) },
         speedId: p.speedId,
         clogged: p.clogged,
         nozzlePokes: p.nozzlePokes,
@@ -458,6 +460,8 @@ export function loadGame({ economy, orders, progress, achievements, upgrades, cl
     data.tabletStyle ??= null;
     data.version = 34;
   }
+  // Version 34 kennt noch keine Lüfter der Drucker: alle Lüfter auf 0 % (fanSettings beim Laden unten)
+  if (data?.version === 34) data.version = 35;
   if (data?.version !== VERSION) return false;
 
   const e = data.economy;
@@ -473,7 +477,11 @@ export function loadGame({ economy, orders, progress, achievements, upgrades, cl
   economy.printers = e.printers
     .map((p) => ({ clogged: false, nozzlePokes: 0, accentSlot: null, ledColor: null, ...p, model: PRINTERS.find((m) => m.id === p.modelId) }))
     .filter((p) => p.model); // Modelle, die es nicht mehr gibt, fallen weg
-  for (const p of economy.printers) delete p.modelId;
+  for (const p of economy.printers) {
+    delete p.modelId;
+    // Lüfter: genau die des Modells, fehlende/kaputte Werte 0, auf FAN_STEP gerundet und auf 0–100 % begrenzt
+    p.fans = fanSettings(p.model, p.fans);
+  }
   economy.shelf = e.shelf ?? [];
   economy.woodStock = { ...(e.woodStock ?? {}) };
   economy.finishedParts = new Map(e.finishedParts);

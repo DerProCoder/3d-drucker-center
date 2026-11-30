@@ -54,6 +54,8 @@ const BUILDERS = {
 export function createPrinterModel(model) {
   const group = new THREE.Group();
   BUILDERS[model.style](group, model);
+  // Drehende Gehäuselüfter { aux, chamber } (bisher nur die geschlossenen Würfeldrucker, siehe printer-cube.js)
+  group.userData.fanRotors ??= { aux: [], chamber: [] };
   mergeStatic(group); // Hunderte Einzelteile → wenige Meshes pro Material (bewegliche Achsen bleiben eigenständig)
   updatePrinterTubes(group); // Schläuche in Ruheposition biegen
   group.userData.model = model;

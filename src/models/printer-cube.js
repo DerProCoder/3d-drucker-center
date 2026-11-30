@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {
   createMaterials, rbox, box, createStepper, createBelt, createBuildPlate, createToolhead, createTouchscreen,
-  addFeet, createAMS, createVents, createFanGrille, createDualToolhead,
+  addFeet, createAMS, createVents, createCaseFan, createDualToolhead,
 } from './printer-parts.js';
 import { createChangerToolhead, createLedStrip, createNozzleRack } from './nozzle-changer.js';
 import { addLogo, addFlexTube, addChamberCamera } from './printer-model-helpers.js';
@@ -197,9 +197,7 @@ export function buildBambuCube(g, variant) {
     }
     g.add(rbox(w - 0.03, wallH, 0.016, 0.006, body, 0, baseTop + wallH / 2, -d / 2 + 0.008));
     g.add(box(w - 0.046, wallH - topH, 0.002, panel, 0, baseTop + (wallH - topH) / 2, -d / 2 + 0.017));
-    const fan = createFanGrille(0.075, m);
-    fan.position.set(w / 4, baseTop + (wallH - topH) * 0.55, -d / 2 + 0.024);
-    g.add(fan);
+    // Kammer- und AUX-Lüfter (drehend) kommen weiter unten, wenn die Höhe der Mechanik feststeht
 
     // Oberer Rahmen mit Glasdeckel
     g.add(rbox(w - 0.03, topH, 0.03, 0.006, body, 0, h - topH / 2, -d / 2 + 0.015));
@@ -302,6 +300,23 @@ export function buildBambuCube(g, variant) {
     g.add(motor);
   }
 
+  // Drehende Gehäuselüfter der geschlossenen Drucker (wie beim echten P1S/X1C), durch Tür und Dachglas zu sehen.
+  // userData.fanRotors: { aux, chamber } – die Rotoren dreht world/workshop.js; weil sie in userData stehen,
+  // verschmilzt mergeStatic sie nicht mit dem Gehäuse.
+  g.userData.fanRotors = { aux: [], chamber: [] };
+  if (enclosed) {
+    const big = w > 0.45; // H2-Serie: größeres Gehäuse, größere Lüfter
+    // AUX-Lüfter (~120 mm, H2 ~140 mm) innen an der linken Seitenwand, mittig im Bauraum, bläst nach rechts zum Bett.
+    // Rückseite liegt an der Innenverkleidung; flach genug, dass die Seitenträger des Betts daran vorbeifahren.
+    const auxSize = big ? 0.14 : 0.12;
+    const aux = createCaseFan(auxSize, m);
+    aux.rotation.y = Math.PI / 2; // Luftseite (+z) zeigt nach +x in den Bauraum
+    aux.position.set(-(w / 2 - 0.0215) + 0.006, baseTop + (railY - baseTop) * 0.48, -0.02);
+    g.add(aux);
+    g.userData.fanRotors.aux.push(aux.userData.rotor);
+    delete aux.userData.rotor; // nur der Rotor bleibt eigenständig, Rahmen und Gitter verschmelzen mit dem Gehäuse
+  }
+
   let head;
   if (variant.nozzleChanger) head = createChangerToolhead(m, title);
   else if (variant.dualHead) head = createDualToolhead(m, title);
@@ -334,6 +349,28 @@ export function buildBambuCube(g, variant) {
   bedAxis.add(box(plateSize + 0.034, 0.012, 0.05, frame, 0, plateTop - plate.userData.topY - 0.008, backZ + 0.01)); // Träger hinten
   for (const sx of [-1, 1]) bedAxis.add(box(0.03, 0.012, plateSize + 0.044, frame, sx * bedX, plateTop - plate.userData.topY - 0.008, -0.02));
   g.add(bedAxis);
+
+  // Kammerlüfter (Abluft) innen oben an der Rückwand rechts, außen an der Rückwand Lamellen an derselben Stelle.
+  // Er sitzt im Band zwischen dem hinteren Bettträger in höchster Stellung (Bett an der Düse, erste Schicht) und
+  // den X-Stangen der Brücke, damit beim Fahren nichts hindurchgleitet – dadurch ~70 mm statt 80–90 mm.
+  // Rechts (x = w/4) bleibt er unter den Motoren und neben Spülrutsche und Mülleimer (links).
+  if (enclosed) {
+    const bandBottom = nozzleY - 0.006;  // Oberkante des hinteren Bettträgers + Luft
+    const bandTop = railY - 0.017;       // Unterkante der X-Stangen
+    const chamberSize = Math.min(w > 0.45 ? 0.095 : 0.085, bandTop - bandBottom - 0.002);
+    const chamber = createCaseFan(chamberSize, m, { depth: 0.008 });
+    const chamberX = w / 4;
+    const chamberY = (bandBottom + bandTop) / 2;
+    chamber.position.set(chamberX, chamberY, -d / 2 + 0.018 + 0.004); // Rückseite an der Innenverkleidung
+    g.add(chamber);
+    g.userData.fanRotors.chamber.push(chamber.userData.rotor);
+    delete chamber.userData.rotor; // wie beim AUX-Lüfter: nur der Rotor bleibt eigenständig
+    const louvres = createVents(6, chamberSize * 0.85, 0.0045, 0.0055, m);
+    louvres.rotation.y = Math.PI;
+    louvres.position.set(chamberX, chamberY, -d / 2 - 0.0008);
+    g.add(louvres);
+  }
+
   // Drucker mit einer Düse und AMS (P1P, P1S, P2S, X1 Carbon, H2S) spülen beim Farbwechsel die alte Farbe aus: hinten links
   // hinter dem Bett sitzt ein Trichter auf Düsenhöhe, eine Rutsche führt durch die Rückwand in einen kleinen
   // Mülleimer hinter dem Drucker. purge.spot: wo die Düse zum Spülen steht (relativ zur Plattenmitte wie die

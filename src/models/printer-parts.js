@@ -347,6 +347,54 @@ function createFan(radius, m) {
   return fan;
 }
 
+// Großer Gehäuselüfter (AUX-Lüfter an der Seitenwand, Kammerlüfter an der Rückwand): grauer quadratischer Rahmen,
+// schwarze Öffnung, graue Flügel, davor ein schwarzes Schutzgitter. size: Kantenlänge des Rahmens (m),
+// depth: Rahmentiefe. Ursprung in der Mitte, Luftseite nach +z, Rückseite bei z = -depth/2.
+// userData.rotor dreht sich um seine z-Achse (world/workshop.js) – wenig Polygone, weil viele Drucker in der Halle stehen.
+export function createCaseFan(size, m, { depth = 0.012 } = {}) {
+  const fan = new THREE.Group();
+  const r = size * 0.46;
+  const front = depth / 2;
+  fan.add(rbox(size, size, depth, size * 0.07, m.shellMid));
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(r, 28), m.black);
+  hole.position.z = front + 0.0003;
+  fan.add(hole);
+  // Rotor: sieben angestellte Flügel und eine Nabe mit hellem Punkt, damit man das Drehen auch langsam erkennt
+  const rotor = new THREE.Group();
+  rotor.position.z = front + 0.003;
+  const blade = new THREE.BoxGeometry(r * 0.42, r * 0.62, 0.0008);
+  for (let i = 0; i < 7; i++) {
+    const pivot = new THREE.Group();
+    pivot.rotation.z = (i / 7) * Math.PI * 2;
+    const mesh = new THREE.Mesh(blade, m.shellMid);
+    mesh.position.y = r * 0.6;
+    mesh.rotation.y = 0.2; // leicht angestellt (flach genug, dass es nicht durchs Gitter ragt)
+    pivot.add(mesh);
+    rotor.add(pivot);
+  }
+  const hub = new THREE.Mesh(new THREE.CircleGeometry(r * 0.3, 16), m.shellDark);
+  hub.position.z = 0.0025;
+  rotor.add(hub);
+  const mark = new THREE.Mesh(new THREE.CircleGeometry(r * 0.06, 8), m.shellMid);
+  mark.position.set(r * 0.16, 0, 0.0027);
+  rotor.add(mark);
+  fan.add(rotor);
+  // Schutzgitter: zwei Ringe und drei Streben (sechs Arme) vor dem Rotor
+  const grilleZ = front + 0.0065;
+  for (const f of [0.55, 0.97]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r * f, 0.0011, 4, 28), m.black);
+    ring.position.z = grilleZ;
+    fan.add(ring);
+  }
+  for (let i = 0; i < 3; i++) {
+    const spoke = box(r * 2, 0.002, 0.0015, m.black, 0, 0, grilleZ);
+    spoke.rotation.z = (i * Math.PI) / 3 + Math.PI / 6;
+    fan.add(spoke);
+  }
+  fan.userData.rotor = rotor;
+  return fan;
+}
+
 // Touchscreen mit Bambu-ähnlicher Statusanzeige. Ursprung in der Mitte, Anzeige nach +z.
 export function createTouchscreen(w, h, title, m) {
   const canvas = document.createElement('canvas');
