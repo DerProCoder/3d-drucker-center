@@ -79,6 +79,10 @@ import { enableShadows } from './world/util.js';
 import { createZoom } from './world/zoom.js';
 import { mergeStatic } from './models/merge-static.js';
 import { setupGraphics, loadQuality, saveQuality, gpuInfo, antialias } from './world/graphics.js';
+import { loadLabelFonts } from './models/printer-parts.js';
+
+// Schriften für Aufdrucke (z. B. „A1 mini“ auf dem Schlitten) laden, bevor Drucker gebaut werden
+await loadLabelFonts();
 
 const WALK_SPEED = 4;          // m/s
 const EYE_HEIGHT = 1.7;        // m

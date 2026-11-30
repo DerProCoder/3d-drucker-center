@@ -80,12 +80,14 @@ export { box, rbox, cylinder };
 // height: Schrifthöhe in Metern, die Breite ergibt sich aus dem Text.
 // glow: Schrift leuchtet selbst (heller als Weiß, damit der Bloom-Effekt sie strahlen lässt)
 const labelCache = new Map();
-export function createLabel(text, height, color = '#ffffff', weight = 700, glow = 0) {
-  const key = `${text}|${color}|${weight}`;
+const DEFAULT_FONT = '"Segoe UI", Arial, sans-serif';
+// family: CSS-Schriftfamilie (Standard Segoe UI); eigene Schriften vorher mit loadLabelFonts() laden
+export function createLabel(text, height, color = '#ffffff', weight = 700, glow = 0, family = DEFAULT_FONT) {
+  const key = `${text}|${color}|${weight}|${family}`;
   if (!labelCache.has(key)) {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
-    const font = `${weight} 64px "Segoe UI", Arial, sans-serif`;
+    const font = `${weight} 64px ${family}`;
     ctx.font = font;
     canvas.width = Math.ceil(ctx.measureText(text).width) + 16;
     canvas.height = 84;
@@ -106,6 +108,16 @@ export function createLabel(text, height, color = '#ffffff', weight = 700, glow 
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(h * aspect, h), material);
   mesh.userData.noShadow = true;
   return mesh;
+}
+
+// Schriften für Aufdrucke laden, bevor Modelle gebaut werden – sonst malt das Canvas mit der Ersatzschrift,
+// und die bleibt im Cache. Ohne Internet geht es mit der Ersatzschrift weiter.
+export async function loadLabelFonts(fonts = ['600 64px "Poppins"', '500 64px "Poppins"']) {
+  try {
+    await Promise.all(fonts.map((f) => document.fonts.load(f)));
+  } catch {
+    // Ersatzschrift reicht
+  }
 }
 
 // Lüftungsschlitze: Reihe abgerundeter, dunkler Schlitze auf einer Fläche, Ursprung in der Mitte, nach +z

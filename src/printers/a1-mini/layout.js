@@ -3,6 +3,9 @@
 // (Frontansicht: 1 px ≈ 1,47 mm), Gesamtmaße nach Datenblatt.
 export const FOOT = 0.003;            // Gummifüße
 
+// Aufdruck auf dem Schlitten („Bambu Lab A1 mini“): runde, geometrische Schrift wie das echte Bambu-Logo
+export const BRAND_FONT = '"Poppins", "Segoe UI", Arial, sans-serif';
+
 // Sockel links: flacher, abgerundeter Block unter dem Bett (Y-Achse)
 export const Y_BLOCK = { x: -0.0355, w: 0.082, h: 0.064, d: 0.29 };
 // Verbindungsstück zwischen beiden Sockelteilen (etwas zurückgesetzt)
