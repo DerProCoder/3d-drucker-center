@@ -79,48 +79,226 @@ function createPerforatedMaterial() {
   return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.6, metalness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 }
 
-// Schrank von weitem: dunkler Kasten, vorn eine getönte Glastür mit dunklem Innenraum – undurchsichtig, damit man
-// nicht auf die Rückwand blickt (#62); die Geräte liegen als Frontplatten knapp davor (createFarDeviceMaterial), ein
-// leerer Schrank sieht so leer und dunkel aus. Hinten offen mit Kabeln. Seiten, Dach und Rücken auch von innen sichtbar.
-function createFarRackMaterials() {
-  const front = canvasTexture(64, 192, (ctx, w, h) => {
-    const glass = ctx.createLinearGradient(0, 0, w, h);
-    glass.addColorStop(0, '#1d242c');
-    glass.addColorStop(0.55, '#10141a');
-    glass.addColorStop(1, '#171d24');
-    ctx.fillStyle = glass;
-    ctx.fillRect(0, 0, w, h);
-    // Montageschienen links und rechts im Innenraum
-    ctx.fillStyle = '#2a3038';
-    ctx.fillRect(7, 6, 3, h - 12);
-    ctx.fillRect(w - 10, 6, 3, h - 12);
-    ctx.fillStyle = '#1b1e23';
-    ctx.fillRect(0, 0, w, 6);
-    ctx.fillRect(0, h - 6, w, 6);
-    ctx.fillRect(0, 0, 4, h);
-    ctx.fillRect(w - 4, 0, 4, h);
-    ctx.fillStyle = '#9aa0a8';
-    ctx.fillRect(w - 9, h * 0.45, 2, h * 0.1); // Griff
-  }, 1, 1, { wrap: false });
-  const back = canvasTexture(64, 192, (ctx, w, h) => {
-    ctx.fillStyle = '#15181c';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#2f6fd6';
-    ctx.lineWidth = 2;
-    for (let x = 14; x < w - 10; x += 9) {
+// ---------- Schrank von weitem: Texturen nach dem Nahmodell (models/server-hardware.js createServerRack) ----------
+// Gezeichnet in Metern für den 42-HE-Schrank (0,6 × 2,05 m, 0,8 m tief), niedrigere Schränke strecken die Textur
+// nur in der Höhe. Ursprung oben links auf der jeweiligen Fläche.
+const FAR_W = 0.6;
+const FAR_D = 0.8;
+const FAR_H = 0.1 + 42 * 0.0445 + 0.08; // wie rackHeightOf(42)
+const FAR_SHELL = '#343941';   // Blech (Schrankfarbe 42 HE, core/server-catalog.js)
+const FAR_FRAME = '#1f2226';   // Rahmen, Pfosten, Sockel: Schrankfarbe × 0,6 wie rackMaterials().frame
+const FAR_STEEL = '#8e939a';   // Montageschienen, Griff, Scharniere (MATS.steel 0xa8adb4, matter als das spiegelnde Metall)
+const FAR_HOLE = '#0b0c0e';    // Löcher, Dichtung, Griffmulden (MATS.port)
+const FAR_UNIT = 0.0445;
+const FAR_BASE = 0.1;          // Sockel unter der untersten HE
+const FAR_ROOF = 0.025;
+
+// Textur für eine Fläche w × h Meter mit px Pixeln je Meter; draw(ctx, rect, rail, vent, fan) zeichnet in Metern
+function farTexture(w, h, px, draw) {
+  return canvasTexture(Math.round(w * px), Math.round(h * px), (ctx, cw, ch) => {
+    ctx.scale(cw / w, ch / h);
+    const rect = (x, y, rw, rh, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, rw, rh);
+    };
+    // gelochte Montageschiene (drei Vierkantlöcher je HE) von y0 nach unten, units HE
+    const rail = (x, y0, units, rw = 0.012) => {
+      rect(x, y0, rw, units * FAR_UNIT, FAR_STEEL);
+      for (let u = 0; u < units; u++) {
+        for (const f of [0.143, 0.5, 0.857]) rect(x + rw * 0.3, y0 + (u + f) * FAR_UNIT - 0.0025, rw * 0.4, 0.005, FAR_HOLE);
+      }
+    };
+    // Lochblech: Fläche in Blechfarbe mit versetzten runden Löchern
+    const vent = (x, y, vw, vh, color = FAR_SHELL) => {
+      rect(x, y, vw, vh, color);
+      ctx.fillStyle = '#16181b';
+      for (let j = 0, yy = y + 0.004; yy < y + vh - 0.002; yy += 0.006, j++) {
+        for (let xx = x + 0.004 + (j % 2) * 0.006; xx < x + vw - 0.002; xx += 0.012) {
+          ctx.beginPath();
+          ctx.arc(xx, yy, 0.0022, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+    const fan = (x, y, r) => {
+      ctx.fillStyle = '#16181b';
       ctx.beginPath();
-      ctx.moveTo(x, 8);
-      ctx.lineTo(x, h - 8);
-      ctx.stroke();
-    }
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#6b7078';
+      ctx.lineWidth = r * 0.12;
+      for (const k of [1, 0.6]) {
+        ctx.beginPath();
+        ctx.arc(x, y, r * k, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    };
+    draw(ctx, rect, rail, vent, fan);
   }, 1, 1, { wrap: false });
-  const side = new THREE.MeshStandardMaterial({ color: 0x2a2e34, roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
-  const top = new THREE.MeshStandardMaterial({ color: 0x24272c, roughness: 0.7, metalness: 0.2, side: THREE.DoubleSide });
-  return [
+}
+
+// Heller Innenraum hinter dem Glas bzw. durch den offenen Rücken (dort sieht man im Nahmodell durch den Schrank in
+// den beleuchteten Gang) – oben und unten etwas dunkler
+function interior(ctx, x, y, w, h) {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, '#484e54');
+  g.addColorStop(0.15, '#62686e');
+  g.addColorStop(0.65, '#81878d');
+  g.addColorStop(1, '#70767c');
+  ctx.fillStyle = g;
+  ctx.fillRect(x, y, w, h);
+}
+
+// Vorderseite: Glastür wie createRackDoor – Rahmen mit Lochblech oben und unten, Typenschild, Scharniere links,
+// Schwenkgriff rechts, hinter dem hellgrauen Glas der helle Innenraum mit HE-Leisten und gelochten Schienen
+function drawFarFront(ctx, rect, rail, vent) {
+  const side = 0.035;
+  const doorTop = FAR_ROOF;            // Tür reicht bis unters Dach
+  const doorBottom = FAR_H - 0.03;     // darunter Sockel mit Stellfüßen
+  const gy0 = doorTop + 0.055;         // Scheibe
+  const gy1 = doorBottom - 0.07;
+  // Dach und Sockel
+  rect(0, 0, FAR_W, FAR_ROOF, FAR_SHELL);
+  rect(0, doorBottom, FAR_W, 0.03, '#141619');
+  rect(0.04, FAR_H - 0.012, 0.03, 0.012, '#0e0f11');
+  rect(FAR_W - 0.07, FAR_H - 0.012, 0.03, 0.012, '#0e0f11');
+  // Innenraum: links und rechts das Profil mit den HE-Nummern, die vordere Schiene, dazwischen hell
+  interior(ctx, side, gy0, FAR_W - 2 * side, gy1 - gy0);
+  const units = 42;
+  const y0 = FAR_H - FAR_BASE - units * FAR_UNIT;
+  for (const x of [0.035, FAR_W - 0.035 - 0.0285]) {
+    rect(x, gy0, 0.0285, gy1 - gy0, '#1b1d21');
+    ctx.fillStyle = '#d8dce0';
+    for (let u = 0; u < units; u++) ctx.fillRect(x + 0.009, y0 + (u + 0.35) * FAR_UNIT, 0.01, 0.012);
+  }
+  rail(0.0585, y0, units);
+  rail(FAR_W - 0.0585 - 0.012, y0, units);
+  // Lüfter auf dem Sockel unten im Schrank, durchs Glas schräg zu sehen
+  rect(0.07, gy1 - 0.02, FAR_W - 0.14, 0.02, '#5d636a');
+  // Glas: hellgrau-bläulicher Schleier und ein schräger Lichtreflex
+  ctx.fillStyle = 'rgba(159, 196, 216, 0.16)';
+  ctx.fillRect(side, gy0, FAR_W - 2 * side, gy1 - gy0);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(side, gy0, FAR_W - 2 * side, gy1 - gy0);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+  ctx.beginPath();
+  ctx.moveTo(side + 0.05, gy0);
+  ctx.lineTo(side + 0.2, gy0);
+  ctx.lineTo(side + 0.02, gy0 + 0.9);
+  ctx.lineTo(side - 0.13, gy0 + 0.9);
+  ctx.fill();
+  ctx.restore();
+  // Türrahmen mit Lochblech oben und unten, Dichtung rund um die Scheibe
+  rect(0, doorTop, side, doorBottom - doorTop, FAR_SHELL);
+  rect(FAR_W - side, doorTop, side, doorBottom - doorTop, FAR_SHELL);
+  rect(side, doorTop, FAR_W - 2 * side, gy0 - doorTop, FAR_SHELL);
+  rect(side, gy1, FAR_W - 2 * side, doorBottom - gy1, FAR_SHELL);
+  vent(FAR_W / 2 - 0.035 - 0.215, doorTop + 0.01, 0.43, 0.035);
+  vent(side + 0.015, gy1 + 0.0125, FAR_W - 2 * side - 0.03, 0.045);
+  ctx.strokeStyle = FAR_HOLE;
+  ctx.lineWidth = 0.004;
+  ctx.strokeRect(side + 0.002, gy0 + 0.002, FAR_W - 2 * side - 0.004, gy1 - gy0 - 0.004);
+  // Typenschild oben rechts
+  rect(FAR_W - side - 0.07, doorTop + 0.0175, 0.06, 0.02, FAR_STEEL);
+  // Scharniere links
+  for (const f of [0.1, 0.5, 0.9]) rect(0, doorTop + f * (doorBottom - doorTop) - 0.025, 0.006, 0.05, FAR_STEEL);
+  // Schwenkgriff: Griffmulde, Hebel, Schließzylinder
+  const hx = FAR_W - side / 2;
+  const hy = doorTop + (doorBottom - doorTop) / 2;
+  rect(hx - 0.013, hy - 0.085, 0.026, 0.17, '#1f2227');
+  rect(hx - 0.0075, hy - 0.043, 0.015, 0.11, FAR_STEEL);
+  rect(hx - 0.0075, hy - 0.073, 0.015, 0.015, FAR_STEEL);
+  rect(hx - 0.001, hy - 0.069, 0.002, 0.007, FAR_HOLE);
+}
+
+// Rückseite: offen wie im Nahmodell – Eckpfosten und Querträger im Rahmenton, hinten die gelochten Schienen, außen
+// daneben die Kabelführung mit Clips alle 2 HE, unten der Sockel mit den Zuluft-Lüftern, durch den Schrank hindurch
+// der helle Innenraum hinter der Glastür (Geräte-Rückseiten legt setFarRacks als eigene Platten davor)
+function drawFarBack(ctx, rect, rail, vent, fan) {
+  const top = FAR_H - FAR_ROOF;
+  interior(ctx, 0.03, FAR_ROOF + 0.045, FAR_W - 0.06, FAR_H - FAR_BASE - FAR_ROOF - 0.045);
+  // Boden des Schranks (Sockeloberseite) mit den beiden Lüftern, schräg von oben gesehen
+  rect(0.03, FAR_H - FAR_BASE - 0.05, FAR_W - 0.06, 0.05, '#3a3f46');
+  fan(FAR_W / 2 - 0.1, FAR_H - FAR_BASE - 0.025, 0.02);
+  fan(FAR_W / 2 + 0.1, FAR_H - FAR_BASE - 0.025, 0.02);
+  const units = 42;
+  const y0 = FAR_H - FAR_BASE - units * FAR_UNIT;
+  // Kabelführung: Leiste mit Clips links und rechts (zwischen Schiene und Pfosten)
+  for (const x of [0.029, FAR_W - 0.033]) rect(x, y0, 0.004, units * FAR_UNIT, FAR_SHELL);
+  for (let u = 0; u < units; u += 2) {
+    const y = y0 + (u + 0.5) * FAR_UNIT - 0.004;
+    rect(0.029, y, 0.032, 0.008, '#3a3f47');
+    rect(FAR_W - 0.061, y, 0.032, 0.008, '#3a3f47');
+  }
+  rail(0.0585, y0, units);
+  rail(FAR_W - 0.0585 - 0.012, y0, units);
+  // Rahmen: Dach, Querträger oben, Eckpfosten, Sockel mit Stellfüßen
+  rect(0, 0, FAR_W, FAR_ROOF, FAR_SHELL);
+  rect(0.09, FAR_ROOF - 0.004, FAR_W - 0.18, 0.004, '#141619'); // Kabeleinführung mit Bürstenleiste
+  rect(0, FAR_ROOF, FAR_W, 0.045, FAR_FRAME);
+  rect(0, FAR_ROOF, 0.03, top - FAR_ROOF, FAR_FRAME);
+  rect(FAR_W - 0.03, FAR_ROOF, 0.03, top - FAR_ROOF, FAR_FRAME);
+  rect(0.01, top, FAR_W - 0.02, FAR_BASE - 0.02, FAR_FRAME);
+  rect(0, FAR_H - 0.02, FAR_W, 0.02, '#141619');
+  rect(0.04, FAR_H - 0.02, 0.036, 0.02, '#0e0f11');
+  rect(FAR_W - 0.076, FAR_H - 0.02, 0.036, 0.02, '#0e0f11');
+}
+
+// Seitenwand (Breite = Schranktiefe): Pfosten vorn und hinten, zwei Wände übereinander mit Griffmulden und Schloss
+function drawFarSide(ctx, rect) {
+  const top = FAR_H - FAR_ROOF;
+  rect(0, 0, FAR_D, FAR_H, FAR_SHELL);
+  rect(0, FAR_ROOF, 0.04, top - FAR_ROOF, FAR_FRAME);
+  rect(FAR_D - 0.04, FAR_ROOF, 0.04, top - FAR_ROOF, FAR_FRAME);
+  rect(0.01, top, FAR_D - 0.02, FAR_BASE - 0.02, FAR_FRAME);
+  rect(0, FAR_H - 0.02, FAR_D, 0.02, '#141619');
+  const panelH = (top - FAR_BASE) / 2;
+  for (let p = 0; p < 2; p++) {
+    const py = FAR_ROOF + p * panelH;
+    if (p > 0) rect(0.04, py - 0.002, FAR_D - 0.08, 0.004, FAR_HOLE); // Fuge zwischen den Wänden
+    for (const f of [0.12, 0.88]) rect(FAR_D / 2 - 0.06, py + f * panelH - 0.015, 0.12, 0.03, FAR_HOLE);
+    ctx.fillStyle = FAR_STEEL;
+    ctx.beginPath();
+    ctx.arc(FAR_D / 2 + 0.1, py + 0.12 * panelH, 0.011, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// Dach (Breite × Tiefe, oben = hinten): Blech mit Lochfeld und zwei Lüftern, hinten die Kabeleinführung, Kranösen
+function drawFarTop(ctx, rect, rail, vent, fan) {
+  rect(0, 0, FAR_W, FAR_D, FAR_SHELL);
+  const ventD = FAR_D - 0.22;
+  const vz = FAR_D / 2 - 0.02 - ventD / 2;
+  vent(FAR_W / 2 - 0.2, vz, 0.4, ventD);
+  for (const s of [-1, 1]) fan(FAR_W / 2, vz + ventD / 2 + s * ventD / 4, 0.065);
+  rect(FAR_W / 2 - 0.19, 0.03, 0.38, 0.04, FAR_STEEL);
+  rect(FAR_W / 2 - 0.18, 0.035, 0.36, 0.03, FAR_HOLE);
+  for (const x of [0.05, FAR_W - 0.05]) for (const z of [0.05, FAR_D - 0.05]) rect(x - 0.012, z - 0.012, 0.024, 0.024, FAR_STEEL);
+}
+
+// Schrank von weitem: ein Kasten je Schrank, außen wie das Nahmodell (Glastür mit hellem Innenraum, offener Rücken
+// mit Schienen und Kabelführung, Seitenwände mit Griffmulden, Dach mit Lüftern) – trotzdem undurchsichtig, damit man
+// nicht durch ihn hindurch blickt und alles günstig bleibt (#62). Die Geräte liegen als Platten knapp vor Front und
+// Rücken (createFarDeviceMaterial, createFarDeviceBackMaterial). Materialien wie die des Nahmodells (Standard, Blech
+// matt-metallisch); Innenraum und Glas leuchten ein wenig selbst, weil man nah durch den Schrank in den hellen Gang
+// sieht. Seiten, Dach und Rücken auch von innen sichtbar. Texturen werden einmal gebaut (Zwischenspeicher).
+let farRackMaterials = null;
+function createFarRackMaterials() {
+  if (farRackMaterials) return farRackMaterials;
+  const front = farTexture(FAR_W, FAR_H, 420, drawFarFront);
+  const back = farTexture(FAR_W, FAR_H, 420, drawFarBack);
+  const sideMap = farTexture(FAR_D, FAR_H, 200, drawFarSide);
+  const topMap = farTexture(FAR_W, FAR_D, 200, drawFarTop);
+  const side = new THREE.MeshStandardMaterial({ map: sideMap, roughness: 0.55, metalness: 0.4, side: THREE.DoubleSide });
+  const top = new THREE.MeshStandardMaterial({ map: topMap, roughness: 0.55, metalness: 0.4, side: THREE.DoubleSide });
+  farRackMaterials = [
     side, side, top, top,
-    new THREE.MeshStandardMaterial({ map: front, roughness: 0.2, metalness: 0.3 }),
-    new THREE.MeshStandardMaterial({ map: back, roughness: 0.8, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ map: front, roughness: 0.4, metalness: 0.2, emissiveMap: front, emissive: 0xffffff, emissiveIntensity: 0.06 }),
+    new THREE.MeshStandardMaterial({ map: back, roughness: 0.55, metalness: 0.2, emissiveMap: back, emissive: 0xffffff, emissiveIntensity: 0.06, side: THREE.DoubleSide }),
   ];
+  return farRackMaterials;
 }
 
 // Gerät von weitem: Frontplatte mit Lüftungsschlitzen, Laufwerken und LEDs, hell – die Farbe der Baureihe kommt je
@@ -151,6 +329,38 @@ function createFarDeviceMaterial() {
   return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.5, metalness: 0.3, emissiveMap: leds, emissive: 0xffffff, emissiveIntensity: 1.2 });
 }
 
+// Gerät von hinten (offener Schrankrücken): dunkle Rückwand wie im Nahmodell mit Netzteil und Lüfter links,
+// Kartenblenden in der Mitte und den Ports rechts, eine grüne Link-LED leuchtet
+function createFarDeviceBackMaterial() {
+  const draw = (lit) => (ctx, w, h) => {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, w, h);
+    if (!lit) {
+      ctx.fillStyle = '#2a2d32';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#3c4047';
+      ctx.fillRect(4, 4, 30, h - 8);                                     // Netzteil
+      ctx.fillStyle = '#121416';
+      ctx.beginPath();
+      ctx.arc(19, h / 2, Math.min(10, h / 2 - 5), 0, Math.PI * 2);       // Lüfter
+      ctx.fill();
+      ctx.fillStyle = '#4a4f57';
+      for (let x = 40; x < 70; x += 6) ctx.fillRect(x, 5, 4, h - 10);    // Kartenblenden
+      for (let x = 76; x < w - 6; x += 6) {                              // Ports mit hellem Rand
+        ctx.fillStyle = '#9aa0a8';
+        ctx.fillRect(x, 10, 5, h - 20);
+        ctx.fillStyle = '#0b0c0e';
+        ctx.fillRect(x + 1, 11, 3, h - 22);
+      }
+    }
+    ctx.fillStyle = '#3ddc6e';
+    ctx.fillRect(76, 4, 3, 3);
+  };
+  const texture = canvasTexture(128, 32, draw(false), 1, 1, { wrap: false });
+  const leds = canvasTexture(128, 32, draw(true), 1, 1, { wrap: false });
+  return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.5, metalness: 0.4, emissiveMap: leds, emissive: 0xffffff, emissiveIntensity: 1.2 });
+}
+
 function dispose(object, keep) {
   object.traverse((o) => {
     if (o.geometry && !keep.has(o.geometry)) o.geometry.dispose();
@@ -173,6 +383,7 @@ export function createBunker({ layout, fields, collision, fieldInteraction, wanP
   const perforated = createPerforatedMaterial();
   const farMaterials = createFarRackMaterials();
   const deviceMaterial = createFarDeviceMaterial();
+  const deviceBackMaterial = createFarDeviceBackMaterial();
   const highlight = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
   // Geteilte Geometrien (nicht freigeben)
   const markerGeometry = new THREE.PlaneGeometry(BUNKER_RACK_PITCH, BUNKER_RACK_DEPTH).rotateX(-Math.PI / 2);
@@ -180,7 +391,9 @@ export function createBunker({ layout, fields, collision, fieldInteraction, wanP
   const farGeometry = new THREE.BoxGeometry(BUNKER_RACK_PITCH - 0.004, 1, BUNKER_RACK_DEPTH).translate(0, 0.5, 0);
   // Frontplatte eines Geräts: 19 Zoll breit, 1 m hoch (skaliert auf die HE), Vorderseite bei z 0, 0,5 m tief
   const slabGeometry = new THREE.BoxGeometry(0.483, 1, 0.5).translate(0, 0, -0.25);
-  const shared = new Set([markerGeometry, highlightGeometry, farGeometry, slabGeometry]);
+  // Rückwand eines Geräts (Gehäusebreite ohne Ohren), genauso aufgebaut, sitzt knapp hinter dem Schrankrücken
+  const slabBackGeometry = new THREE.BoxGeometry(0.443, 1, 0.5).translate(0, 0, -0.25);
+  const shared = new Set([markerGeometry, highlightGeometry, farGeometry, slabGeometry, slabBackGeometry]);
 
   // Je Bunker-Feld eine Gruppe auf Bodenhöhe im Inhalt des Feldes
   const holders = new Map();
@@ -484,8 +697,8 @@ export function createBunker({ layout, fields, collision, fieldInteraction, wanP
   }
 
   // Schränke, die gerade nicht im Detail gezeichnet werden: [{ slot, units, devices: [{ x, y, z, h, color }] }] – je
-  // Feld als einfache Kästen, die Geräte darin als Frontplatten (Mitte der Frontplatte in Bodenkoordinaten, Höhe h)
-  // in einem InstancedMesh je Feld. key: ändert sich, wenn sich an Schränken oder Geräten etwas ändert.
+  // Feld als einfache Kästen, die Geräte darin als Front- und Rückplatten (Mitte der Frontplatte in Bodenkoordinaten, Höhe h)
+  // in je einem InstancedMesh je Feld. key: ändert sich, wenn sich an Schränken oder Geräten etwas ändert.
   let farKey = '';
   function setFarRacks(list, key) {
     if (key === farKey) return;
@@ -507,31 +720,44 @@ export function createBunker({ layout, fields, collision, fieldInteraction, wanP
       v.far.count = racks.length;
       v.far.instanceMatrix.needsUpdate = true;
       v.far.computeBoundingSphere();
-      // Geräte als Frontplatten (Kapazität wächst bei Bedarf)
+      // Geräte als Frontplatten und – hinter dem offenen Rücken – als Rückwände (Kapazität wächst bei Bedarf)
       const slabs = racks.flatMap((r) => r.devices.map((d) => ({ ...d, angle: spotFacing(r.slot) < 0 ? Math.PI : 0 })));
-      if (!v.farDevices || v.farDevices.instanceMatrix.count < slabs.length) {
-        if (v.farDevices) {
-          v.farDevices.removeFromParent();
-          v.farDevices.dispose();
-        }
-        const capacity = Math.max(64, Math.ceil(slabs.length * 1.5));
-        v.farDevices = new THREE.InstancedMesh(slabGeometry, deviceMaterial, capacity);
-        v.farDevices.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-        v.farDevices.raycast = () => {};
-        v.farDevices.name = 'bunker-far-devices';
-        v.group.add(v.farDevices);
-      }
+      v.farDevices = slabMesh(v, v.farDevices, slabGeometry, deviceMaterial, slabs.length, 'bunker-far-devices', true);
+      v.farBacks = slabMesh(v, v.farBacks, slabBackGeometry, deviceBackMaterial, slabs.length, 'bunker-far-device-backs', false);
       slabs.forEach((d, n) => {
         _q.setFromAxisAngle(UP, d.angle);
         _m.compose(_p.set(d.x, d.y, d.z), _q, _s.set(1, d.h, 1));
         v.farDevices.setMatrixAt(n, _m);
         v.farDevices.setColorAt(n, _c.setHex(d.color));
+        // Rückwand: um die Schranktiefe (plus Abstand vorn und hinten) nach hinten versetzt und umgedreht
+        const back = BUNKER_RACK_DEPTH + 0.008;
+        _q.setFromAxisAngle(UP, d.angle + Math.PI);
+        _m.compose(_p.set(d.x - Math.sin(d.angle) * back, d.y, d.z - Math.cos(d.angle) * back), _q, _s.set(1, d.h, 1));
+        v.farBacks.setMatrixAt(n, _m);
       });
-      v.farDevices.count = slabs.length;
-      v.farDevices.instanceMatrix.needsUpdate = true;
+      for (const mesh of [v.farDevices, v.farBacks]) {
+        mesh.count = slabs.length;
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.computeBoundingSphere();
+      }
       v.farDevices.instanceColor.needsUpdate = true;
-      v.farDevices.computeBoundingSphere();
     }
+  }
+
+  // InstancedMesh für Geräteplatten eines Feldes mit Platz für mindestens count Platten (sonst neu und größer)
+  function slabMesh(v, mesh, geometry, material, count, name, colored) {
+    if (mesh && mesh.instanceMatrix.count >= count) return mesh;
+    if (mesh) {
+      mesh.removeFromParent();
+      mesh.dispose();
+    }
+    const capacity = Math.max(64, Math.ceil(count * 1.5));
+    mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    if (colored) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    mesh.raycast = () => {};
+    mesh.name = name;
+    v.group.add(mesh);
+    return mesh;
   }
 
   return {
