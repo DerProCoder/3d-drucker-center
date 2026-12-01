@@ -1,5 +1,5 @@
 // Druckkopf des A1 mini, nach Front- und Seitenfotos:
-//   Vorderteil: hohes, schmales hellgraues Gehäuse, vorne kleiner runder Lüfter mit drei goldenen Flügeln und „Bambu Lab“,
+//   Vorderteil: hohes, schmales hellgraues Gehäuse, vorne großer runder Lüfter mit drei goldenen Flügeln und „Bambu Lab“,
 //     rechts ein senkrechter Schneidhebel und ein Lochraster 3 × 4, oben ein hoher Einlasszylinder.
 //   Hinterteil: Schlitten auf dem X-Arm – Rahmen mit dunklem Fenster und Diagonalstrebe, unten Laufrollen,
 //     oben hinten ein Anschlussblock, in den das schwarze Kabel läuft.
@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { box, rbox, cylinder } from '../../models/mesh-helpers.js';
 import { createLabel } from '../../models/printer-parts.js';
-import { HEAD } from './layout.js';
+import { HEAD, BRAND_FONT } from './layout.js';
 
 const TIP = -0.054;          // Düsenspitze 54 mm unter der Gehäusemitte
 const FRAME = { top: 0.053, bottom: -0.005, front: -0.013, back: -0.064, w: 0.048 };
@@ -66,9 +66,10 @@ export function buildToolhead(m) {
     }
   }
 
-  // Kleiner Lüfter vorne oben, darunter der Schriftzug
-  const fanR = 0.008;
-  const fanY = 0.008;
+  // Großer runder Lüfterdeckel vorne oben (Ring Ø ≈ 29 mm bei 54 mm Frontbreite), darunter der Schriftzug.
+  // Ring außen bei fanY ± 1,2 · fanR: bleibt unter der Oberkante (36 mm) und weit weg von den Eckschrauben
+  const fanR = 0.012;
+  const fanY = 0.01;
   const bezel = new THREE.Mesh(new THREE.TorusGeometry(fanR * 1.08, fanR * 0.12, 8, 40), m.shellShade);
   bezel.position.set(0, fanY, front + 0.0022);
   head.add(bezel);
@@ -76,8 +77,8 @@ export function buildToolhead(m) {
   fan.position.set(0, fanY, front + 0.0021);
   head.add(fan);
   head.userData.fans = [fan.userData.rotor];
-  const logo = createLabel('Bambu Lab', 0.004, '#5a5e64', 600);
-  logo.position.set(0, -0.02, front + 0.0022);
+  const logo = createLabel('Bambu Lab', 0.0046, '#5a5e64', 600, 0, BRAND_FONT);
+  logo.position.set(0, -0.0135, front + 0.0022);
   head.add(logo);
 
   // Rechte Seite: senkrechter Schneidhebel in einer Mulde, darunter Lochraster 3 × 4
@@ -143,7 +144,7 @@ export function buildToolhead(m) {
 
   // Unten: dunkelgraue U-Haube mit Schriftzug am rechten Lappen, Heizblock, Messingdüse
   addHood(head, m);
-  const hoodLogo = createLabel('Bambu Lab', 0.0036, '#e4e6e8', 600);
+  const hoodLogo = createLabel('Bambu Lab', 0.0036, '#e4e6e8', 600, 0, BRAND_FONT);
   hoodLogo.rotation.y = Math.PI / 2;
   hoodLogo.position.set(0.0251, TIP + 0.0135, 0.004);
   head.add(hoodLogo);
